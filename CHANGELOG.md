@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   panels no longer hard-code dark colours. Mobile: the build stamp no longer pushes the page wider than the screen.
 
 ### Added
+- Project cockpits can show a private Feedby Audit Inbox handoff with view links, instructions and timestamped acceptance evidence.
 - Operator Wall theme toggle: segmented control "Jasny | Ciemny" in a translucent sticky top bar (backdrop blur 20 px),
   choice kept in localStorage (light default), soft graphite dark theme via CSS custom properties (`wall_theme.js`).
   Every project tile and machine row gets one deterministic plain-Polish insight sentence built from the numbers

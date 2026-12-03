@@ -32,7 +32,12 @@ const data = collect(root);
 data.hubSlug = resolveHubSlug(root, data.worktrees, hubSlugArg);
 data.stats = collectStats(data.hubSlug);
 const html = render(data);
-const restricted = Boolean(data.credentials && data.credentials.entries.length);
+const restricted = Boolean(data.credentials && data.credentials.entries.length) || Boolean(data.auditInbox && data.auditInbox.enabled);
+
+if (data.auditInbox && data.auditInbox.enabled && !outFile && require('./credentials').isTracked(root, '.planning/state.html')) {
+  console.error('build_state_template: refusing to write an audit-enabled cockpit to tracked state.html');
+  process.exit(2);
+}
 
 function writeOut(file) {
   fs.mkdirSync(path.dirname(file), { recursive: true });

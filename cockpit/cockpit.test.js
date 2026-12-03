@@ -73,6 +73,89 @@ test('result file presence is not a runtime PASS certificate', t => {
   assert.doesNotMatch(html, /ZWERYFIKOWANYCH FAL|Wynik PASS/);
 });
 
+test('audit inbox shows real GET links, copyable instructions and unknown evidence by default', t => {
+  const root = fixture(t);
+  put(root, '.planning/audit-inbox.json', JSON.stringify({ schema_version: 1, project_slug: 'demo',
+    submission_url: 'https://feedby.test/v1/projects/demo/audits', views: [{ label: 'Preview',
+      url: 'https://demo.test/', access_level: 'private' }], agent_instructions: 'Check the preview and submit Markdown.' }));
+  const data = collect(root);
+  assert.equal(data.auditInbox.evidence.status, 'unknown');
+  const html = render(data);
+  assert.match(html, /NIE SPRAWDZONO/);
+  assert.match(html, /https:\/\/demo\.test\//);
+  assert.match(html, /id="audit-agent-instructions" readonly/);
+  assert.match(html, /feedby\.test\/v1\/projects\/demo\/audits/);
+  assert.match(html, /Kopiuj instrukcje/);
+});
+
+test('audit inbox rejects malformed configuration and token-bearing links', t => {
+  const root = fixture(t);
+  put(root, '.planning/audit-inbox.json', JSON.stringify({ schema_version: 1, project_slug: 'demo',
+    submission_url: 'https://feedby.test/audits?token=secret', views: [], agent_instructions: 'Send report.' }));
+  const data = collect(root);
+  assert.equal(data.auditInbox.valid, false);
+  assert.match(render(data), /Niepoprawny \.planning\/audit-inbox\.json/);
+  assert.doesNotMatch(render(data), /secret/);
+});
+
+test('audit evidence is timestamped and status is displayed only when schema-valid', t => {
+  const root = fixture(t);
+  put(root, '.planning/audit-inbox.json', JSON.stringify({ schema_version: 1, project_slug: 'demo',
+    submission_url: 'https://feedby.test/audits', views: [{ label: 'Preview', url: 'https://demo.test/', access_level: 'private' }],
+    agent_instructions: 'Check.' }));
+  put(root, '.planning/audit-inbox-evidence.json', JSON.stringify({ checked_at: '2026-12-02T10:00:00Z',
+    status: 'verified', summary: 'GET returned HTTP 200.', evidence_url: 'https://demo.test/probe' }));
+  const data = collect(root);
+  assert.equal(data.auditInbox.evidence.status, 'verified');
+  assert.match(render(data), /ZWERYFIKOWANY/);
+  assert.match(render(data), /2\.12\.2026/);
+});
+
+test('build_state_template refuses an audit-enabled cockpit in tracked state.html (exit 2, writes nothing)', t => {
+  const root = fixture(t);
+  put(root, '.planning/STATE.md', '## Project State\n**Current focus:** demo');
+  put(root, '.planning/audit-inbox.json', JSON.stringify({ schema_version: 1, project_slug: 'demo',
+    submission_url: 'https://feedby.test/audits', views: [{ label: 'Preview', url: 'https://demo.test/', access_level: 'private' }],
+    agent_instructions: 'Check.' }));
+  const { execFileSync } = require('node:child_process');
+  execFileSync('git', ['init', '-q', root]);
+  put(root, '.planning/state.html', 'x');
+  execFileSync('git', ['-C', root, 'add', '-f', '.planning/state.html']);
+  const builder = path.join(__dirname, 'build_state_template.js');
+  let failure;
+  try {
+    execFileSync('node', [builder, root], { stdio: 'pipe' });
+  } catch (err) {
+    failure = err;
+  }
+  assert.ok(failure, 'builder must fail when an audit-enabled cockpit would land in tracked state.html');
+  assert.equal(failure.status, 2);
+  assert.match(String(failure.stderr), /refusing to write an audit-enabled cockpit/);
+  assert.equal(fs.readFileSync(path.join(root, '.planning/state.html'), 'utf-8'), 'x');
+  assert.equal(fs.existsSync(path.join(root, 'state.html')), false);
+});
+
+test('audit-enabled cockpits are owner-only like credentials builds', t => {
+  const builder = path.join(__dirname, 'build_state_template.js');
+  const { execFileSync } = require('node:child_process');
+  const buildMode = root => {
+    execFileSync('node', [builder, root], { stdio: 'pipe' });
+    return fs.statSync(path.join(root, '.planning/state.html')).mode & 0o777;
+  };
+  const auditRoot = fixture(t);
+  put(auditRoot, '.planning/audit-inbox.json', JSON.stringify({ schema_version: 1, project_slug: 'demo',
+    submission_url: 'https://feedby.test/audits', views: [{ label: 'Preview', url: 'https://demo.test/', access_level: 'private' }],
+    agent_instructions: 'Check.' }));
+  assert.equal(buildMode(auditRoot) & 0o077, 0, 'audit-enabled cockpit must be readable by the owner only');
+  const hubCopy = path.join(fixture(t), 'cockpits', 'demo.html');
+  execFileSync('node', [builder, auditRoot, '--out', hubCopy], { stdio: 'pipe' });
+  assert.equal(fs.statSync(hubCopy).mode & 0o077, 0, 'audit-enabled hub copy (--out) must be readable by the owner only');
+  const credentialRoot = fixture(t);
+  put(credentialRoot, '.planning/credentials.local.json', JSON.stringify([{ label: 'Demo', url: 'https://x.test', user: 'zarzad', pass: 'p' }]));
+  assert.equal(buildMode(credentialRoot) & 0o077, 0, 'credentials cockpit must be readable by the owner only');
+  assert.match(fs.readFileSync(path.join(auditRoot, '.planning/state.html'), 'utf-8'), /Feedby Audit Inbox/);
+});
+
 test('credentials from local file render in overview, blocked when state.html is tracked', t => {
   const root = fixture(t);
   put(root, '.planning/STATE.md', '## Project State\n**Current focus:** demo');
