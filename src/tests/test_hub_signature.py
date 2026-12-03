@@ -22,3 +22,7 @@ def test_audit_inbox_files_are_signature_inputs(tmp_path):
     before = compute_signature(tmp_path)
     touch_newer(planning / "audit-inbox-evidence.json", '{"checked_at": null, "status": "unknown", "summary": ""}')
     assert compute_signature(tmp_path) != before
+
+    before = compute_signature(tmp_path)
+    touch_newer(planning / "audit-retests.json", '{"schema_version": 1, "results": []}')
+    assert compute_signature(tmp_path) != before

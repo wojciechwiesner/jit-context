@@ -5,6 +5,9 @@ const { esc } = require('./html');
 
 const CONFIG_FILE = 'audit-inbox.json';
 const EVIDENCE_FILE = 'audit-inbox-evidence.json';
+const RETESTS_FILE = 'audit-retests.json';
+const SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
+const RETEST_LABELS = { pass: 'Zaliczony', fail: 'Nieudany', unverified: 'Niezweryfikowany' };
 const VALID_ACCESS = new Set(['public', 'private']);
 const VALID_STATUS = new Set(['verified', 'failed', 'unknown']);
 
@@ -19,6 +22,30 @@ function httpUrl(value) {
     return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password &&
       ![...url.searchParams.keys()].some(key => sensitive.test(key));
   } catch { return false; }
+}
+
+function readRetests(planning) {
+  const document = readJson(path.join(planning, RETESTS_FILE));
+  if (document?.schema_version !== 1 || !Array.isArray(document.results)) return [];
+  return document.results.filter(result => result && typeof result.finding_id === 'string' &&
+    typeof result.environment === 'string' && typeof result.view === 'string' &&
+    typeof result.checked_at === 'string' && !Number.isNaN(Date.parse(result.checked_at)) &&
+    typeof result.build_sha === 'string' && SHA.test(result.build_sha) &&
+    typeof result.status === 'string' && Object.hasOwn(RETEST_LABELS, result.status));
+}
+
+function renderRetests(retests) {
+  if (!retests.length) return '';
+  const rows = retests.map(result => `<tr>
+      <td>${esc(result.finding_id)}</td><td>${esc(result.environment)}</td><td>${esc(result.view)}</td>
+      <td><code>${esc(result.build_sha)}</code></td>
+      <td><time datetime="${esc(result.checked_at)}">${esc(result.checked_at)}</time></td>
+      <td>${RETEST_LABELS[result.status]}</td>
+    </tr>`).join('');
+  return `<h3>Retesty ustaleń</h3><div style="overflow-x:auto">
+    <table><thead><tr><th>Ustalenie</th><th>Środowisko</th><th>Widok</th><th>SHA</th><th>Czas testu</th><th>Wynik</th></tr></thead>
+    <tbody>${rows}</tbody></table>
+  </div>`;
 }
 
 function collectAuditInbox(root) {
@@ -42,7 +69,7 @@ function collectAuditInbox(root) {
     (source.evidence_url === undefined || (httpUrl(source.evidence_url) && config.views.some(view => view.access_level === 'private')));
   const evidence = evidenceValid ? source : { checked_at: null, status: 'unknown', summary: 'Brak poprawnego dowodu z probe; dostęp nie został sprawdzony.' };
   return { enabled: true, valid: true, projectSlug: config.project_slug, submissionUrl: config.submission_url,
-    views: config.views, instructions: config.agent_instructions, reportExample: config.report_example || null, evidence };
+    views: config.views, instructions: config.agent_instructions, reportExample: config.report_example || null, evidence, retests: readRetests(planning) };
 }
 
 function renderAuditInbox(audit) {
@@ -52,7 +79,7 @@ function renderAuditInbox(audit) {
   const evidence = audit.evidence;
   const submission = evidence.submission;
   const scope = typeof submission?.environment === 'string' &&
-    /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(submission.build_sha)
+    SHA.test(submission.build_sha)
     ? `<p class="source-meta">Testowy raport · środowisko: ${esc(submission.environment)} · SHA raportu: <code>${esc(submission.build_sha)}</code></p>`
     : '';
   const views = audit.views.map(view => `<li><a href="${esc(view.url)}" target="_blank" rel="noopener">${esc(view.label)}</a> · dostęp ${esc(view.access_level)}</li>`).join('');
@@ -60,6 +87,7 @@ function renderAuditInbox(audit) {
   return `<section class="card"><div class="card-heading"><div><span class="eyebrow">Przekazanie raportu z audytu</span><h2>Feedby Audit Inbox</h2></div><span class="pill ${evidence.status === 'verified' ? 'pill-green' : 'pill-amber'}">${labels[evidence.status]}</span></div>
     <p>${esc(evidence.summary)}</p>${scope}<p class="source-meta">Ostatni test przekazania: ${esc(evidence.checked_at ? new Date(evidence.checked_at).toLocaleString('pl-PL') : 'brak pomiaru')}</p>
     ${evidence.evidence_url ? `<p class="source-meta"><a href="${esc(evidence.evidence_url)}" target="_blank" rel="noopener">Prywatny dowód</a></p>` : ''}
+    ${renderRetests(audit.retests ?? [])}
     <h3>Widoki do sprawdzenia</h3><ul>${views}</ul><p><a href="${esc(audit.submissionUrl)}" target="_blank" rel="noopener">Endpoint zgłoszeń (${esc(audit.projectSlug)})</a> <button class="btn btn-sm" onclick="navigator.clipboard.writeText(${esc(JSON.stringify(audit.submissionUrl))})">Kopiuj URL zgłoszeń</button></p>${example}
     <label for="audit-agent-instructions"><strong>Instrukcje dla agenta</strong></label><textarea id="audit-agent-instructions" readonly>${esc(audit.instructions)}</textarea><button class="btn" onclick="navigator.clipboard.writeText(document.getElementById('audit-agent-instructions').value)">Kopiuj instrukcje</button>
     <p class="source-meta">Kokpit z panelem audytu jest prywatny. Wysyłaj uwierzytelnienie wyłącznie przez credential przypisany projektowi.</p></section>`;

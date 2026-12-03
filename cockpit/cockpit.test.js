@@ -111,6 +111,24 @@ test('audit evidence is timestamped and status is displayed only when schema-val
   assert.match(render(data), /2\.12\.2026/);
 });
 
+test('audit cockpit shows staging pass and production failure on the same SHA', t => {
+  const root = fixture(t);
+  put(root, '.planning/audit-inbox.json', JSON.stringify({
+    schema_version: 1, project_slug: 'demo', submission_url: 'https://feedby.test/audits',
+    views: [], agent_instructions: 'Check the driver map.',
+  }));
+  const common = { finding_id: 'MAP-1', view: 'Dziś', build_sha: 'a'.repeat(40) };
+  put(root, '.planning/audit-retests.json', JSON.stringify({ schema_version: 1, results: [
+    { ...common, environment: 'staging', checked_at: '2026-12-03T10:00:00Z', status: 'pass' },
+    { ...common, environment: 'production', checked_at: '2026-12-03T10:05:00Z', status: 'fail' },
+    { ...common, environment: 'bad-input', checked_at: 'unknown', status: 'pass' },
+  ] }));
+  const html = render(collect(root));
+  assert.match(html, /<td>staging<\/td>[\s\S]*?<td>Zaliczony<\/td>/);
+  assert.match(html, /<td>production<\/td>[\s\S]*?<td>Nieudany<\/td>/);
+  assert.doesNotMatch(html, /bad-input/);
+});
+
 test('build_state_template refuses an audit-enabled cockpit in tracked state.html (exit 2, writes nothing)', t => {
   const root = fixture(t);
   put(root, '.planning/STATE.md', '## Project State\n**Current focus:** demo');
