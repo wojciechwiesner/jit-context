@@ -16,7 +16,8 @@ from typing import Dict, List, Optional
 import config
 from hub.gitinfo import _git_lines
 
-PLANNING_FILES = ("STATE.md", "ROADMAP.md", "THOUGHTS.md", "ARCHITECTURE.mmd", "links.json")
+PLANNING_FILES = ("STATE.md", "ROADMAP.md", "THOUGHTS.md", "ARCHITECTURE.mmd", "links.json",
+                  "audit-inbox.json", "audit-inbox-evidence.json", "audit-retests.json")
 WORKTREE_PREFIX = "worktree "
 HEAD_PREFIX = "HEAD "
 BRANCH_PREFIX = "branch "

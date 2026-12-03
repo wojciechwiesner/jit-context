@@ -53,4 +53,4 @@ function collectCredentials(root) {
   return { entries: (Array.isArray(raw) ? raw : []).map(resolveEntry), blocked: null };
 }
 
-module.exports = { collectCredentials, FILE };
+module.exports = { collectCredentials, FILE, isTracked };

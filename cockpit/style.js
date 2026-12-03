@@ -86,6 +86,7 @@ small{font-size:12px}
 .card-heading .eyebrow{margin-bottom:2px}
 .card-title{font-size:15px;font-weight:600;color:var(--txt);display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
 .source-meta{font-size:12px;color:var(--ter);line-height:1.6;overflow-wrap:anywhere;margin:10px 0}
+textarea#audit-agent-instructions{display:block;width:100%;min-height:110px;margin:10px 0;padding:10px;border:1px solid var(--sep);border-radius:var(--r-btn);background:var(--fill);resize:vertical}
 .notice{background:var(--blue-soft);color:#00438A;padding:10px 12px;border-radius:var(--r-list);font-size:13px;margin:12px 0;line-height:1.55}
 .summary-strip{display:grid;grid-template-columns:1.7fr 1fr 1fr;border:1px solid var(--line);border-radius:var(--r-card);background:var(--card);box-shadow:var(--shadow);margin-bottom:24px;overflow:hidden}
 .summary-strip>div{padding:16px 20px;border-right:1px solid var(--sep)}
